@@ -292,7 +292,8 @@
         '<label>Data</label><input id="nData" type="date" value="' + f.data + '">' +
         '<label>Descrição (opcional)</label><input id="nDesc" value="' + esc(f.descricao) + '">';
     } else {
-      var cats = d.categorias.filter(function (c) { return c.tipo === 'ambos' || c.tipo === t; });
+      var tipoCat = t === 'pagar' ? 'despesa' : 'receita';   // mesma regra do sistema (static/js/app.js)
+      var cats = d.categorias.filter(function (c) { return !c.tipo || c.tipo === 'ambos' || c.tipo === tipoCat; });
       html += '<label>Descrição</label><input id="nDesc" value="' + esc(f.descricao) + '">' +
         '<label>Categoria</label><select id="nCat"><option value="">— sem categoria —</option>' + cats.map(function (c) {
           return '<option' + (c.nome === f.categoria ? ' selected' : '') + '>' + esc(c.nome) + '</option>';

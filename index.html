@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Minhas Contas">
+  <meta name="robots" content="noindex">
+  <title>Minhas Contas</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="icon" href="icone-192.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topo"><strong id="titulo">Minhas Contas</strong><span id="subtitulo"></span></header>
+  <main id="tela"></main>
+  <nav class="rodape">
+    <button data-ir="inicio">Início</button>
+    <button data-ir="contas">Contas</button>
+    <button data-ir="novo" class="mais" aria-label="Novo lançamento">＋</button>
+    <button data-ir="lancados">Lançados<span id="selo" class="selo" hidden></span></button>
+    <button data-ir="dados">Dados</button>
+  </nav>
+  <div id="folha" class="folha" hidden><div class="folha-caixa" id="folhaCaixa"></div></div>
+  <div id="aviso" class="aviso" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

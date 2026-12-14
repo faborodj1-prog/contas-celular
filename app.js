@@ -6,6 +6,9 @@
 
   var MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   var estado = { dados: null, ops: [], ultimo: {}, enviadoEm: '' };
+  // o que define um lançamento (mesma lista de celular.py): se mudar depois de importado, o app avisa
+  var CAMPOS = ['op', 'tipo', 'descricao', 'valor', 'data', 'data_vencimento', 'pago', 'data_pagamento',
+    'conta_corrente_id', 'cartao_id', 'parcelas', 'categoria', 'pessoa_id', 'observacao'];
   var tela = document.getElementById('tela');
   var vista = 'inicio';
   var filtro = { quais: 'abertas', mes: hoje().slice(0, 7), busca: '', conta: '' };
@@ -113,9 +116,17 @@
     return lista;
   }
 
+  // baixa/fatura que o computador já registrou não conta de novo
+  function jaNoSistema(o) {
+    if (o.op === 'pagamento') { var c = porId(estado.dados.contas, o.conta_id); return !!c && (c.status === 'pago' || c.status === 'quitada'); }
+    if (o.op === 'fatura') { var f = porId(estado.dados.faturas, o.fatura_id); return !!f && f.status === 'paga'; }
+    return !!o.alterado;
+  }
+
   function itens() {
     var pagas = {}, faturasPagas = {};
     estado.ops.forEach(function (o) {
+      if (jaNoSistema(o)) return;
       if (o.op === 'pagamento') pagas[o.conta_id] = o;
       if (o.op === 'fatura') faturasPagas[o.fatura_id] = o;
     });
@@ -136,7 +147,7 @@
       });
     });
     estado.ops.forEach(function (o) {
-      if (o.op === 'lancamento') lista = lista.concat(parcelasLocais(o));
+      if (o.op === 'lancamento' && !o.alterado) lista = lista.concat(parcelasLocais(o));
     });
     lista.forEach(function (i) {
       if (i.status === 'pendente' && i.data_vencimento < hoje() && !i.cartao_id) i.status = 'atrasado';
@@ -149,6 +160,7 @@
     estado.dados.contas_correntes.forEach(function (c) { s[c.id] = c.saldo; });
     function mexe(id, v) { if (id in s) s[id] = Math.round((s[id] + v) * 100) / 100; }
     estado.ops.forEach(function (o) {
+      if (jaNoSistema(o)) return;
       if (o.op === 'lancamento' && o.pago && !o.cartao_id) mexe(o.conta_corrente_id, (o.tipo === 'pagar' ? -1 : 1) * parcelasLocais(o)[0].valor);
       if (o.op === 'pagamento') mexe(o.conta_corrente_id, (o.tipo === 'pagar' ? -1 : 1) * o.valor);
       if (o.op === 'fatura') mexe(o.conta_corrente_id, -o.valor);
@@ -328,11 +340,17 @@
       if (f.forma === 'pago' && !f.conta_corrente_id) return avisar('Selecione a conta usada.');
       if (f.forma === 'cartao' && !f.cartao_id) return avisar('Selecione o cartão.');
       var cartao = f.forma === 'cartao' && f.tipo === 'pagar';
+      // ao editar algo já pago, a data da baixa e o vencimento informados antes não se perdem
+      var antigo = estado.ops.filter(function (o) { return o.uuid === f.uuid; })[0], pagoEm = f.data, venceEm = f.data;
+      if (antigo && antigo.pago && f.forma === 'pago') {
+        if (antigo.data_pagamento && antigo.data_pagamento !== antigo.data) pagoEm = antigo.data_pagamento;
+        if (antigo.data_vencimento && antigo.data_vencimento !== antigo.data) venceEm = antigo.data_vencimento;
+      }
       op = { op: 'lancamento', tipo: f.tipo, descricao: f.descricao.trim(), valor: valor, data: f.data, categoria: f.categoria,
         pessoa_id: f.pessoa_id, observacao: f.observacao.trim(), foto: f.foto, pago: f.forma === 'pago',
-        data_pagamento: f.forma === 'pago' ? f.data : null, conta_corrente_id: f.forma === 'pago' ? f.conta_corrente_id : null,
+        data_pagamento: f.forma === 'pago' ? pagoEm : null, conta_corrente_id: f.forma === 'pago' ? f.conta_corrente_id : null,
         cartao_id: cartao ? f.cartao_id : null, parcelas: f.forma === 'pago' ? 1 : f.parcelas,
-        data_vencimento: f.forma === 'vencer' ? f.data_vencimento : f.data };
+        data_vencimento: f.forma === 'vencer' ? f.data_vencimento : venceEm };
       estado.ultimo = { pessoa_id: f.pessoa_id, cc: f.conta_corrente_id || estado.ultimo.cc, cartao: f.cartao_id || estado.ultimo.cartao };
     }
     op.uuid = f.uuid || novoId();
@@ -346,7 +364,8 @@
     if (o.op === 'transferencia') return { titulo: o.descricao || 'Transferência', sub: br(o.data) + ' · ' + nomeCC(o.origem_id) + ' → ' + nomeCC(o.destino_id), cls: '' };
     if (o.op === 'lancamento') {
       var onde = o.cartao_id ? 'cartão ' + nomeCartao(o.cartao_id) : o.pago ? nomeCC(o.conta_corrente_id) : 'vence ' + br(o.data_vencimento);
-      return { titulo: o.descricao, sub: br(o.data) + ' · ' + onde + (o.parcelas > 1 ? ' · ' + o.parcelas + 'x' : '') + (o.foto ? ' · com comprovante' : ''), cls: o.tipo === 'pagar' ? 'neg' : 'pos' };
+      return { titulo: o.descricao, sub: br(o.data) + ' · ' + onde + (o.parcelas > 1 ? ' · ' + o.parcelas + 'x' : '') + (o.foto ? ' · com comprovante' : '') +
+        (o.alterado ? ' · ALTERADO depois de importado: ajuste no sistema e apague aqui' : ''), cls: o.tipo === 'pagar' ? 'neg' : 'pos' };
     }
     return { titulo: o.descricao, sub: br(o.data) + ' · ' + (o.op === 'fatura' ? 'fatura paga' : 'baixa') + ' · ' + nomeCC(o.conta_corrente_id), cls: o.tipo === 'receber' ? 'pos' : 'neg' };
   }
@@ -390,11 +409,22 @@
       if (p.formato !== 'contas-celular') throw new Error('formato');
       var ja = {};
       (p.importados || []).forEach(function (u) { ja[u] = true; });
-      var antes = estado.ops.length;
-      estado.ops = estado.ops.filter(function (o) { return !ja[o.uuid]; });   // o computador já tem
+      var antes = estado.ops.length, gravados = p.importados_dados || {}, alterados = 0;
+      var mudou = function (o) {
+        var g = gravados[o.uuid];
+        return !!g && CAMPOS.some(function (k) { return (g[k] == null ? null : g[k]) !== (o[k] == null ? null : o[k]); });
+      };
+      // sai o que o computador já tem; fica (marcado) o que foi mexido no celular depois de importado
+      estado.ops = estado.ops.filter(function (o) {
+        if (!ja[o.uuid]) return true;
+        o.alterado = mudou(o);
+        if (o.alterado) alterados += 1;
+        return o.alterado;
+      });
       estado.dados = p; form = null;
       return gravar().then(function () {
-        avisar('Dados carregados.' + (antes > estado.ops.length ? ' ' + (antes - estado.ops.length) + ' já importado(s) saíram da lista.' : ''));
+        avisar('Dados carregados.' + (antes > estado.ops.length ? ' ' + (antes - estado.ops.length) + ' já importado(s) saíram da lista.' : '') +
+          (alterados ? ' ATENÇÃO: ' + alterados + ' alterado(s) depois de importado(s), veja em Lançados.' : ''));
         ir('inicio');
       });
     }).catch(function () { avisar('Este não é o arquivo de dados gerado pelo sistema.'); });
@@ -446,7 +476,7 @@
       } else if (i.fatura) {
         estado.ops.push({ uuid: novoId(), op: 'fatura', fatura_id: i.fatura, descricao: i.descricao, valor: valor, data: data, conta_corrente_id: cc });
       } else {
-        estado.ops.push({ uuid: novoId(), op: 'pagamento', conta_id: i.id, descricao: i.descricao, tipo: i.tipo, valor: valor, data: data, conta_corrente_id: cc, foto: pg.foto });
+        estado.ops.push({ uuid: novoId(), op: 'pagamento', conta_id: i.id, descricao: i.descricao, tipo: i.tipo, valor: valor, valor_conta: i.valor, data: data, conta_corrente_id: cc, foto: pg.foto });
       }
       estado.ultimo.cc = cc;
       folha.hidden = true;
